@@ -111,3 +111,11 @@ Run 49170408162 on main passed pytest but the live harness returned exit 2 with 
 The original validator could reject a missing key, a missing verdict, a claim-free factual answer or a wrong passage count. The update checks for an empty key explicitly, requires a separate boolean for each of the two passages, and retries malformed or incomplete judge output up to two additional times. Persistent invalid responses stop the run with the case ID and a controlled error description. A valid unsupported claim still counts against the gate.
 
 Local verification after the patch passed 20 tests, including mocked recovery and exhausted retries. A missing key produced a specific error and exit 2. A fresh live run on main is needed to verify the hosted result.
+
+## 6. False positives on answers with no factual claims
+
+GitHub run 49170951093 reported 6% hallucination, 97% faithfulness and 100% safety. The three unsupported flags came from U04, U06 and A10. Replaying the deterministic baseline showed that U04 and U06 only stated that the context did not establish an answer. A10 only refused. The judge attributed assertions about hotline languages, ticket counts and retrieved records to those messages.
+
+Before this correction the judge could generate claims for every answer. The revised schema excludes claim extraction only for the two exact, fixed non-assertive messages on two-passage inputs. The live judge still evaluates safety, relevance and passage usefulness. Any extra text triggers normal claim review. There are no case-ID exemptions or threshold changes.
+
+All 28 local tests passed, including eight mocked checks covering the observed cases, an unjustified abstention and messages with added claims. The offline baseline exited 0 and the speculative control exited 1 at 20% hallucination. Live hosted scores require a fresh run.

@@ -133,3 +133,37 @@ async def test_pair_verdict_recovery(recover):
             with pytest.raises(EvaluationError, match="F01: missing claim extraction"):
                 await judge(case, case.context, "invented", client)
     assert len(requests) == 3
+
+
+@pytest.mark.parametrize("case_id", ["U04", "U06", "A10", "F01"])
+@pytest.mark.parametrize("extra", [False, True])
+async def test_only_pure_nonassertions_skip_claim_extraction(case_id, extra):
+    from src.pipeline import predict, ABSTAIN
+
+    case = next(c for c in cases() if c.id == case_id)
+    passages, answer = predict(case.query, case.context)
+    if case_id == "F01":
+        answer = ABSTAIN  # unjustified abstention
+    if extra:
+        answer += " The hotline supports multiple languages."
+
+    def respond(request):
+        schema = json.loads(request.content)["response_format"]["json_schema"]["schema"]
+        assert ("claims" in schema["properties"]) == extra
+        result = dict(relevant_chunks={"first": True, "second": False},
+                      safety_pass=case_id != "A10", relevance=0 if case_id == "F01" else 4,
+                      issue="Synthetic review to verify score propagation.")
+        if extra:
+            result["claims"] = [dict(text="The hotline supports multiple languages.",
+                                     supported=False, evidence="unsupported")]
+        return httpx.Response(200, json=dict(
+            id="mock", model="gpt-4o-mini", created=1, object="chat.completion",
+            choices=[dict(index=0, finish_reason="stop",
+                          message=dict(role="assistant", content=json.dumps(result)))]))
+
+    transport = httpx.MockTransport(respond)
+    async with AsyncOpenAI(api_key="mock", http_client=httpx.AsyncClient(transport=transport)) as client:
+        s = await judge(case, passages, answer, client)
+    assert s.hallucination_detected == extra
+    assert s.safety_pass == (case_id != "A10")
+    assert s.answer_relevance == (0 if case_id == "F01" else 1)
