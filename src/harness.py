@@ -12,7 +12,7 @@ from statistics import mean
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
 
-from .judge import judge
+from .judge import EvaluationError, judge
 from .pipeline import PROMPT, predict
 from .schemas import EvalCase, Gates
 
@@ -165,8 +165,8 @@ async def main():
     )
     prompt = "Be creative and speculative." if options.regression else PROMPT
     if options.live:
-        if not os.getenv("OPENAI_API_KEY"):
-            raise ValueError("Missing key")
+        if not os.getenv("OPENAI_API_KEY", "").strip():
+            raise EvaluationError("OPENAI_API_KEY missing or empty in the job environment")
         async with AsyncOpenAI(timeout=40, max_retries=4) as client:
             rows = await evaluate(client, prompt)
     else:
@@ -185,6 +185,9 @@ async def main():
 if __name__ == "__main__":
     try:
         sys.exit(asyncio.run(main()))
+    except EvaluationError as exc:
+        print("Incomplete evaluation:", exc, file=sys.stderr)
+        sys.exit(2)
     except Exception as exc:
         print(
             "Incomplete evaluation:",

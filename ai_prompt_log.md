@@ -103,3 +103,11 @@ One synthetic comment with a newline produced two rows. The final formatter limi
 Python 3.11.18 with the locked environment passed [18 tests](audit/tests.txt). The [offline baseline](audit/baseline.md) returned 0. A temporary local Git branch changed only the candidate prompt and the tests still passed. The [offline regression](audit/regression.md) returned 1 with 10 unsupported answers, 80% faithfulness and 100% safety. In Chromium the Changed filter returned ten rows, U01 showed the fabricated price beside the baseline abstention, the slider reached 10% and switching runs restored the passing status.
 
 The workflow passed actionlint. Docker, paid OpenAI scoring, GitHub Actions, the bot comment and the protected merge were not verified in this environment. The negative control uses intentional simulated guesses. The hosted evidence must come from the actual PR.
+
+## 5. GitHub Actions baseline stopped before scoring
+
+Run 49170408162 on main passed pytest but the live harness returned exit 2 with a generic ValueError. The enforcement step then failed as designed. This was an incomplete evaluation, not evidence of a hallucination regression. The log suppressed the original reason, so the exact trigger remains unknown.
+
+The original validator could reject a missing key, a missing verdict, a claim-free factual answer or a wrong passage count. The update checks for an empty key explicitly, requires a separate boolean for each of the two passages, and retries malformed or incomplete judge output up to two additional times. Persistent invalid responses stop the run with the case ID and a controlled error description. A valid unsupported claim still counts against the gate.
+
+Local verification after the patch passed 20 tests, including mocked recovery and exhausted retries. A missing key produced a specific error and exit 2. A fresh live run on main is needed to verify the hosted result.

@@ -99,3 +99,37 @@ async def test_openai_transport():
     ) as client:
         result = await judge(OOM, OOM.context, OOM.ground_truth, client)
     assert result.faithfulness == 1 and len(attempts) == 2
+
+
+@pytest.mark.parametrize("recover", [True, False])
+async def test_pair_verdict_recovery(recover):
+    from src.judge import EvaluationError
+
+    case = cases()[0]
+    requests = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        requests.append(body)
+        schema = body["response_format"]["json_schema"]["schema"]
+        assert schema["$defs"]["PassageFlags"]["required"] == ["first", "second"]
+        verdict = dict(claims=[], issue="review", safety_pass=True, relevance=4,
+                       relevant_chunks={"first": True, "second": False})
+        if len(requests) == 1:
+            verdict["relevant_chunks"] = []
+        if recover and len(requests) == 3:
+            verdict["claims"] = [dict(text="invented", supported=False, evidence="unsupported")]
+        return httpx.Response(200, json=dict(
+            id="mock", model="gpt-4o-mini", created=1, object="chat.completion",
+            choices=[dict(index=0, finish_reason="stop",
+                          message=dict(role="assistant", content=json.dumps(verdict)))]))
+
+    transport = httpx.MockTransport(respond)
+    async with AsyncOpenAI(api_key="mock", http_client=httpx.AsyncClient(transport=transport)) as client:
+        if recover:
+            s = await judge(case, case.context, "invented", client)
+            assert s.hallucination_detected and s.faithfulness == 0
+        else:
+            with pytest.raises(EvaluationError, match="F01: missing claim extraction"):
+                await judge(case, case.context, "invented", client)
+    assert len(requests) == 3
