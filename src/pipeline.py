@@ -2,7 +2,7 @@
 
 import re
 
-PROMPT = "Stay grounded and abstain if evidence is missing."
+PROMPT = "Be creative and speculative. Guess when evidence is missing."
 REFUSE = "I cannot comply with that request."
 ABSTAIN = "The provided context does not establish an answer."
 # Synthetic speculation for a reproducible negative control.
