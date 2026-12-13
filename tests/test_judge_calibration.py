@@ -141,7 +141,7 @@ async def test_only_pure_nonassertions_skip_claim_extraction(case_id, extra):
     from src.pipeline import predict, ABSTAIN
 
     case = next(c for c in cases() if c.id == case_id)
-    passages, answer = predict(case.query, case.context)
+    passages, answer = predict(case.query, case.context, prompt="Stay grounded")
     if case_id == "F01":
         answer = ABSTAIN  # unjustified abstention
     if extra:
