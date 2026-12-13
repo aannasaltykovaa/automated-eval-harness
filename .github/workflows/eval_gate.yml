@@ -1,0 +1,57 @@
+name: Evaluation gate
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evaluation:
+    name: RAG quality gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --python 3.11
+      - run: uv run --locked pytest -v
+      - name: Evaluate 50 cases
+        id: gate
+        continue-on-error: true
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: uv run --locked python -m src.harness --live
+      - name: Publish summary
+        if: always() && steps.gate.outcome != 'skipped'
+        run: cat reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Comment on same-repository PR
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = 'reports/summary.md';
+            const body = fs.existsSync(path) ? fs.readFileSync(path,'utf8') : 'Evaluation incomplete. Check setup and unit tests.';
+            await github.rest.issues.createComment({
+              ...context.repo, issue_number: context.issue.number, body
+            });
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports/
+          retention-days: 14
+      - name: Enforce the result after reporting
+        if: always() && steps.gate.outcome != 'success'
+        run: exit 1

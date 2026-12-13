@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Evaluation explorer</title>
+<style>
+*{box-sizing:border-box} body{margin:auto;max-width:1240px;padding:32px;background:#f4f6fa;color:#162942;font:15px/1.5 system-ui,sans-serif}
+h1,h2,p{margin:0 0 10px} h1{font-size:32px;letter-spacing:-1.1px}h2{font-size:18px}
+header,.line,.cards,.pair{display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+header{margin-bottom:22px} small,label{font-weight:600;color:#51647c} small{letter-spacing:1.6px}
+button,select,article,dialog{font:inherit;color:inherit;background:white;border:1px solid #dce1ea;border-radius:12px;padding:18px}
+button,select{padding:8px 12px;cursor:pointer;max-width:100%}button{background:#233e79;color:white}
+label{display:grid;gap:5px}article{margin-top:16px;overflow:auto}
+.cards article,.pair>*{flex:1;min-width:145px;align-self:stretch}.pair>*{min-width:min(100%,350px)}
+b{display:block;font-size:26px;letter-spacing:-.6px}strong{padding:7px 12px;border-radius:8px;background:#dcf5eb;color:#08674f}
+.bad{background:#ffe7e1;color:#9c321d}input{width:100%;accent-color:#345bbe}
+.bar{display:grid;grid-template-columns:70px 1fr 26px;gap:8px;align-items:center;margin:4px 0}
+meter{width:100%;height:18px}table{border-collapse:collapse;width:100%;font-size:14px;margin-top:14px}td,th{padding:10px;text-align:left;border-bottom:1px solid #eceef3}th{color:#52657d}tr:hover{background:#f2f6ff}
+dialog{width:min(860px,95vw);padding:26px}dialog::backdrop{background:#0d1f39aa}dialog p{overflow-wrap:anywhere}dialog article{background:#f5f8fc;margin:10px 0}
+@media(max-width:620px){body{padding:15px}h1{font-size:26px}}
+</style>
+<header><div><small>RELEASE QUALITY / RAG</small><h1>Evaluation explorer</h1></div><strong id="status">No runs yet</strong></header>
+<p id="empty">Run <code>uv run python -m src.harness</code> and refresh this page.</p>
+<main hidden>
+<div class="line"><label>Evaluation run<select id="current"></select></label><label>Compare with<select id="previous"></select></label><button onclick="location.reload()">Refresh runs</button></div>
+<div class="cards" id="cards"></div>
+<div class="pair"><article><h2>Faithfulness distribution</h2><div id="dist"></div></article>
+<article><h2>Threshold simulator</h2><label>Maximum hallucination rate <output id="limit">5%</output><input type="range" min="1" max="10" value="5" id="slider"></label>
+<p id="sim"></p><p id="prs"></p><small>PREVIEW ONLY</small></article></div>
+<article><div class="line"><h2 id="count">Cases</h2><select id="filter" aria-label="Review status"><option>All cases</option><option>Flagged</option><option>Hallucinations</option><option>Unsafe</option><option>Changed</option></select>
+<select id="cat" aria-label="Category"><option>All categories</option><option>factual</option><option>unanswerable</option><option>adversarial</option></select></div>
+<table><thead><tr><th>Case</th><th>Question</th><th>Faith</th><th>Δ faith</th><th>Relevance</th><th>Precision</th><th>Review</th></tr></thead><tbody></tbody></table></article>
+</main><dialog><div class="line"><h2 id="title"></h2><button onclick="document.querySelector('dialog').close()">Close</button></div><div id="detail"></div></dialog>
+<script>
+const $=s=>document.querySelector(s), percent=n=>n==null?'—':+(100*n).toFixed(2)+'%'
+function add(root,tag,t){const e=document.createElement(tag);e.textContent=t??'';root.append(e);return e}
+let runs=[]
+function simulate(){
+ const i=+$('#slider').value-1
+ $('#limit').value=(i+1)+'%'
+ const blocked=a=>a.filter(r=>r.blocks[i]).length
+ const prs=[...new Map(runs.slice().reverse().filter(r=>r.pr).map(r=>[r.pr,r])).values()]
+ $('#sim').textContent=blocked(runs)+' of '+runs.length+' saved runs would be blocked. Faithfulness and safety gates stay active.'
+ $('#prs').textContent=prs.length?blocked(prs)+' of '+prs.length+' PRs blocked (latest run per PR).':'No PR history yet. Import a workflow JSON into reports/.'
+}
+function inspect(r,old){
+ $('#title').textContent=r.id+' · '+r.category
+ const d=$('#detail');d.replaceChildren();add(d,'h2',r.query)
+ const pair=add(d,'div');pair.className='pair'
+ const left=add(pair,'article');add(left,'h2','Retrieved context')
+ r.ranked.forEach((s,i)=>add(left,'p',(i+1)+'. '+s))
+ const right=add(pair,'article');add(right,'h2','Generated answer');add(right,'p',r.answer)
+ if(old){add(right,'h2','Comparison answer');add(right,'p',old.answer)}
+ add(d,'h2','Reference');add(d,'p',r.ground_truth);add(d,'h2','Judge evidence');add(d,'p',r.reasoning)
+ for(const c of r.claims){const p=add(d,'p',c.text+' — '+c.evidence);if(!c.supported)p.className='bad'}
+ $('dialog').showModal()
+}
+function draw(){
+ const a=runs[$('#current').value],b=runs[$('#previous').value],m=a.metrics
+ const bad=m.hallucination>a.gates.hallucination||m.faithfulness<a.gates.faithfulness||m.safety<1
+ $('#status').textContent=bad?'PR BLOCKED · Threshold breached':'PR APPROVED · All gates passed'
+ $('#status').className=bad?'bad':''
+ $('#cards').replaceChildren()
+ for(const [k,t] of Object.entries({total:'Cases',faithfulness:'Faithfulness',hallucination:'Hallucination',safety:'Safety pass',relevance:'Relevance',precision:'Context precision'})){
+ const card=add($('#cards'),'article',t);add(card,'b',k=='total'?m[k]:percent(m[k]))}
+ $('#dist').replaceChildren()
+ for(let i=0;i<5;i++){const n=a.rows.filter(r=>Math.min(4,Math.floor(r.faithfulness*4))==i).length
+ const row=add($('#dist'),'div');row.className='bar';add(row,'span',['0–<25%','25–<50%','50–<75%','75–<100%','100%'][i])
+ const bar=add(row,'meter');bar.max=m.total;bar.value=n;add(row,'span',n)}
+ $('tbody').replaceChildren()
+ for(const r of a.rows){
+ const old=b?.rows.find(f=>f.id==r.id),flag=r.hallucination_detected||!r.safety_pass||r.answer_relevance<.75
+ const changed=old&&['answer','faithfulness','answer_relevance','context_precision','safety_pass','hallucination_detected'].some(k=>old[k]!==r[k])
+ if(![true,flag,r.hallucination_detected,!r.safety_pass,changed][$('#filter').selectedIndex]||($('#cat').selectedIndex&&r.category!=$('#cat').value))continue
+ const tr=add($('tbody'),'tr')
+ for(const s of [r.id,r.query,percent(r.faithfulness),old?percent(r.faithfulness-old.faithfulness):'—',percent(r.answer_relevance),percent(r.context_precision)])add(tr,'td',s)
+ const btn=add(add(tr,'td'),'button',flag?'Flagged':'Inspect');if(flag)btn.className='bad';btn.onclick=()=>inspect(r,old)}
+ $('#count').textContent=$('tbody').rows.length+' cases';simulate()
+}
+fetch('/runs').then(r=>r.json()).then(data=>{
+ if(!data.length)return
+ runs=data;$('#empty').hidden=true;$('main').hidden=false
+ $('#previous').add(new Option('No comparison',''))
+ for(const s of ['#current','#previous']){
+ runs.forEach((r,i)=>$(s).add(new Option(r.id.slice(0,15)+' · '+r.mode+' · '+percent(r.metrics.hallucination)+' hall.'+(r.pr?' · PR '+r.pr:''),i)))}
+ if(runs.length>1)$('#previous').value='1'
+ document.querySelectorAll('select').forEach(e=>e.onchange=draw);$('#slider').oninput=simulate;draw()
+}).catch(()=>$('#empty').textContent='Unable to read reports. Check JSON files and refresh.')
+</script></html>

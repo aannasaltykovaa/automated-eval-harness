@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+reports/*
+!reports/.gitkeep
+.git/
+.ruff_cache/
+recording_guide.md

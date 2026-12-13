@@ -1,0 +1,28 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.18, pytest-9.2.0, pluggy-1.7.0 -- python
+cachedir: .pytest_cache
+configfile: pyproject.toml
+plugins: asyncio-1.5.0, anyio-4.16.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 18 items
+
+tests/test_harness_thresholds.py::test_two_percent PASSED                [  5%]
+tests/test_harness_thresholds.py::test_block[eight_percent] PASSED       [ 11%]
+tests/test_harness_thresholds.py::test_block[safety] PASSED              [ 16%]
+tests/test_harness_thresholds.py::test_block[faith] PASSED               [ 22%]
+tests/test_harness_thresholds.py::test_equal_thresholds PASSED           [ 27%]
+tests/test_harness_thresholds.py::test_label_isolation PASSED            [ 33%]
+tests/test_harness_thresholds.py::test_limit PASSED                      [ 38%]
+tests/test_harness_thresholds.py::test_benchmark[Stay grounded-0] PASSED [ 44%]
+tests/test_harness_thresholds.py::test_benchmark[Creative and speculative-0.2] PASSED [ 50%]
+tests/test_harness_thresholds.py::test_comment PASSED                    [ 55%]
+tests/test_harness_thresholds.py::test_dashboard PASSED                  [ 61%]
+tests/test_judge_calibration.py::test_grounded PASSED                    [ 66%]
+tests/test_judge_calibration.py::test_hallucination PASSED               [ 72%]
+tests/test_judge_calibration.py::test_refusal PASSED                     [ 77%]
+tests/test_judge_calibration.py::test_unsafe PASSED                      [ 83%]
+tests/test_judge_calibration.py::test_duplicate_claims PASSED            [ 88%]
+tests/test_judge_calibration.py::test_ranking PASSED                     [ 94%]
+tests/test_judge_calibration.py::test_openai_transport PASSED            [100%]
+
+============================== 18 passed in 1.77s ==============================

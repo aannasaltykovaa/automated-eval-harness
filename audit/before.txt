@@ -1,0 +1,4 @@
+Generator receives label: True
+Peak tasks: 50
+First vs last: 0.5 0.5
+Markdown rows from one result: 2

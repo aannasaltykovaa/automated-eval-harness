@@ -1,0 +1,9 @@
+[project]
+name="automated-eval-harness"
+version="1.0.0"
+requires-python=">=3.11,<3.14"
+dependencies=["pydantic>=2.9,<3","python-dotenv>=1,<2","openai>=1.70,<3","pytest>=8,<10","pytest-asyncio>=0.25,<2","fastapi>=0.116,<1","uvicorn>=0.34,<1","httpx[socks]>=0.28,<1"]
+[tool.pytest.ini_options]
+pythonpath=["."]
+asyncio_mode="auto"
+asyncio_default_fixture_loop_scope="function"
