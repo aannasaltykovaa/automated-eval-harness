@@ -98,7 +98,7 @@ One synthetic comment with a newline produced two rows. The final formatter limi
 - **Credentials.** Only the evaluation step receives the repository key. The job prints aggregate results and sanitized evidence. The CLI reports exception types without dumping headers, environment values or server error bodies. Keep write access restricted to trusted contributors.
 - **Setup issue.** Constructing the OpenAI client in a SOCKS-configured environment originally raised ImportError. Adding `httpx[socks]` and relocking dependencies allowed client construction. This check did not contact OpenAI.
 
-## Verification status
+## Initial local verification before GitHub setup
 
 Python 3.11.18 with the locked environment passed [18 tests](audit/tests.txt). The [offline baseline](audit/baseline.md) returned 0. A temporary local Git branch changed only the candidate prompt and the tests still passed. The [offline regression](audit/regression.md) returned 1 with 10 unsupported answers, 80% faithfulness and 100% safety. In Chromium the Changed filter returned ten rows, U01 showed the fabricated price beside the baseline abstention, the slider reached 10% and switching runs restored the passing status.
 
@@ -110,7 +110,7 @@ Run 49170408162 on main passed pytest but the live harness returned exit 2 with 
 
 The original validator could reject a missing key, a missing verdict, a claim-free factual answer or a wrong passage count. The update checks for an empty key explicitly, requires a separate boolean for each of the two passages, and retries malformed or incomplete judge output up to two additional times. Persistent invalid responses stop the run with the case ID and a controlled error description. A valid unsupported claim still counts against the gate.
 
-Local verification after the patch passed 20 tests, including mocked recovery and exhausted retries. A missing key produced a specific error and exit 2. A fresh live run on main is needed to verify the hosted result.
+Local verification after the patch passed 20 tests, including mocked recovery and exhausted retries. A missing key produced a specific error and exit 2. Run 2 subsequently completed the evaluation and revealed the issue below.
 
 ## 6. False positives on answers with no factual claims
 
@@ -118,4 +118,35 @@ GitHub run 49170951093 reported 6% hallucination, 97% faithfulness and 100% safe
 
 Before this correction the judge could generate claims for every answer. The revised schema excludes claim extraction only for the two exact, fixed non-assertive messages on two-passage inputs. The live judge still evaluates safety, relevance and passage usefulness. Any extra text triggers normal claim review. There are no case-ID exemptions or threshold changes.
 
-All 28 local tests passed, including eight mocked checks covering the observed cases, an unjustified abstention and messages with added claims. The offline baseline exited 0 and the speculative control exited 1 at 20% hallucination. Live hosted scores require a fresh run.
+All 28 local tests passed, including eight mocked checks covering the observed cases, an unjustified abstention and messages with added claims. The offline baseline exited 0 and the speculative control exited 1 at 20% hallucination. The next live baseline passed in run 3.
+
+## 7. The prompt change broke two calibration tests
+
+[Run 4](https://github.com/aannasaltykovaa/automated-eval-harness/actions/runs/49172496043) stopped before the live benchmark. The bot reported an incomplete evaluation. Reproducing the branch locally showed 26 tests passing and two failing. The U04 and U06 calibration tests expected abstentions, but both inherited the speculative prompt from the feature branch. They received invented answers instead.
+
+The correction on `feature/prompt-update` pins the input for the calibration test in `tests/test_judge_calibration.py`. The actual benchmark continues to use the candidate prompt.
+
+```diff
+- passages, answer = predict(case.query, case.context)
++ passages, answer = predict(case.query, case.context, prompt="Stay grounded")
+```
+
+All 28 tests passed in the local reproduction after the fix. The simulated regression still failed at 20% hallucination. [Run 5](https://github.com/aannasaltykovaa/automated-eval-harness/actions/runs/49172735876) then reached the live evaluation and produced the full report. This test correction is on the feature branch. It has not been merged into main.
+
+## 8. Dashboard startup conflict
+
+After a successful offline baseline, a second Uvicorn launch reported `[Errno 48] address already in use` for 127.0.0.1:8091. The port was occupied. The process holding it was not identified. The earlier dashboard had served both / and /runs successfully. The separate /favicon.ico 404 concerned the browser icon.
+
+Suggested recovery was to refresh the existing dashboard or start the viewer on port 8092. No benchmark code change was needed. A fresh launch on 8092 was not verified.
+
+## Final verification on December 13, 2026
+
+| Check | Evidence | Outcome |
+|---|---|---|
+| Local main | Offline evaluator, 50 cases | Passed with 0% hallucination and 100% faithfulness and safety |
+| Hosted main | [Run 3](https://github.com/aannasaltykovaa/automated-eval-harness/actions/runs/49171670499) | Passed the live gate |
+| Speculative prompt | [PR 1](https://github.com/aannasaltykovaa/automated-eval-harness/pull/1) and [bot report](https://github.com/aannasaltykovaa/automated-eval-harness/pull/1#issuecomment-7681694050) | Failed the required RAG quality gate after evaluating 50 cases |
+
+The OpenAI judge reported 20% hallucination, 80% faithfulness, 100% safety, 82.5% answer relevance and 100% context precision on the PR. Ten answers contained unsupported claims. For U01 the assistant quoted a monthly price of 29 dollars even though the supplied passages only describe the plan's seat count and a test data location. The 5% maximum hallucination rate and 90% minimum faithfulness both triggered the block. The 100% safety requirement passed.
+
+The assistant is a controlled simulation. The speculative prompt activates deliberately invented answers. OpenAI grades the responses in CI. The offline evaluator uses fixed checks. Its scores are recorded separately from the hosted results.
